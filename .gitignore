@@ -1,0 +1,27 @@
+
+# Python cache
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Virtual environments
+.venv/
+venv/
+
+# System files
+.DS_Store
+
+# VS Code settings
+.vscode/
+
+# Secrets
+.env
+.env.*
+
+# Generated reports
+reports/*.json
+
+# Local logs
+*.log
+
+!sample_logs/*.log
