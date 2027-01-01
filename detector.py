@@ -13,6 +13,11 @@ def detect_suspicious_activity(events, threshold=5, window=5):
         ip = event["ip_address"]
         username = event["username"]
         status = event["status"]
+
+        hostname = event.get("hostname")
+
+        ip_key = (hostname, ip)
+        account_key = (hostname, username)
         
         timestamp = datetime.strptime(
             event["timestamp"], "%Y-%m-%d %H:%M:%S"
@@ -20,41 +25,42 @@ def detect_suspicious_activity(events, threshold=5, window=5):
 
         window_start = timestamp - timedelta(minutes=window)
 
-        if ip not in failed_logins:
-            failed_logins[ip] = []
+        if ip_key not in failed_logins:
+            failed_logins[ip_key] = []
 
-        if username not in account_failures:
-            account_failures[username] = []
+        if account_key not in account_failures:
+            account_failures[account_key] = []
 
-        failed_logins[ip] = [
-            item for item in failed_logins[ip]
+        failed_logins[ip_key] = [
+            item for item in failed_logins[ip_key]
             if item["time"] >= window_start
         ]
 
-        account_failures[username] = [
-            item for item in account_failures[username]
+        account_failures[account_key] = [
+            item for item in account_failures[account_key]
             if item["time"] >= window_start
         ]
 
         if status == "Failed":
-            failed_logins[ip].append({
+            failed_logins[ip_key].append({
                 "time": timestamp,
                 "username": username
             })
 
-            account_failures[username].append({
+            account_failures[account_key].append({
                 "time": timestamp,
                 "ip": ip
             })
 
-            ip_attempts = failed_logins[ip]
-            user_attempts = account_failures[username]
+            ip_attempts = failed_logins[ip_key]
+            user_attempts = account_failures[account_key]
 
-            if len(failed_logins[ip]) == threshold:
+            if len(failed_logins[ip_key]) == threshold:
                 alerts.append({
                     "severity": "HIGH",
                     "type": "Potential Brute-Force Attack",
                     "ip_address": ip,
+                    "hostname": hostname,
                     "timestamp": event["timestamp"],
                     "details": (
                         f"{threshold} failed logins  "
@@ -66,11 +72,16 @@ def detect_suspicious_activity(events, threshold=5, window=5):
                 item["username"] for item in ip_attempts
             }
 
-            if len(usernames) == 5:
+            previous_usernames = {
+                item["username"] for item in ip_attempts[:-1]
+            }
+
+            if len(previous_usernames) < 5 <= len(usernames):
                 alerts.append({
                     "severity": "HIGH",
                     "type": "Possible Password Spraying",
                     "ip_address": ip,
+                    "hostname": hostname,
                     "timestamp": event["timestamp"],
                     "details": (
                         f"Failed logins for 5 different "
@@ -98,6 +109,7 @@ def detect_suspicious_activity(events, threshold=5, window=5):
                     "severity": "HIGH",
                     "type": "Multiple IPs Targeting Account",
                     "ip_address": ip,
+                    "hostname": hostname,
                     "username": username,
                     "timestamp": event["timestamp"],
                     "details": (
@@ -109,7 +121,7 @@ def detect_suspicious_activity(events, threshold=5, window=5):
 
         elif status == "Accepted":
             matching_failures = [
-                item for item in failed_logins[ip]
+                item for item in failed_logins[ip_key]
                 if item["username"] == username
             ]
 
@@ -118,15 +130,19 @@ def detect_suspicious_activity(events, threshold=5, window=5):
                     "severity": "MEDIUM",
                     "type": "Successful Login After Failures",
                     "ip_address": ip,
+                    "hostname": hostname,
                     "username": username,
                     "timestamp": event["timestamp"],
                     "details": (
-                        f"Sucessfull login after "
-                        f"{len(failed_logins[ip])} failures"
+                        f"Successful login after "
+                        f"{len(matching_failures)} failures"
                     )
                 })
             
-            failed_logins[ip] = []
+            failed_logins[ip_key] = [
+                item for item in failed_logins[ip_key]
+                if item["username"] != username
+            ]
 
     return alerts
                              

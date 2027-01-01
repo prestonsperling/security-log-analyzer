@@ -101,6 +101,7 @@ def main():
         print("  Successful:", stats["successful"])
         print("  Failed:", stats["failed"])
 
+
     print("\nSUSPICIOUS ACTIVITY")
     print("-------------------------------")
 
@@ -110,6 +111,9 @@ def main():
     for alert in alerts:
         print(f"[{alert['severity']}] {alert['type']}")
         print("IP Address:", alert["ip_address"])
+
+        if alert.get("hostname"):
+            print("Hostname:", alert["hostname"])
         
         if "username" in alert:
             print("Username:", alert["username"])
