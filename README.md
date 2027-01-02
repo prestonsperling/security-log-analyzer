@@ -64,6 +64,7 @@ python3 main.py --help
 | `--threshold` | `5` | Failed logins per IP needed for the brute-force alert |
 | `--window` | `5` | Rolling detection window in minutes |
 | `--year` | `2026` | Year assigned to traditional syslog entries that omit it |
+| `--utc-offset` | `+00:00` | UTC offset for logs without explicit timezone information |
 
 The `--threshold` option controls the general brute-force rule. Other detection rules currently use fixed thresholds; all share the configured time window.
 

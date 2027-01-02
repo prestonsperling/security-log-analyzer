@@ -1,7 +1,7 @@
 import sys
 import argparse
 
-from log_parser import parse_log
+from log_parser import parse_log, parse_utc_offset
 from analyzer import analyze_logs
 from detector import detect_suspicious_activity
 from reporter import generate_report, save_report
@@ -47,6 +47,12 @@ def parse_arguments(argv=None):
         help="Year to use for SSH logs without a year"
     )
 
+    parser.add_argument(
+        "--utc-offset",
+        default="+00:00",
+        help="UTC offset for log without a time zone"   
+    )
+
     return parser.parse_args(argv)
 
 
@@ -80,6 +86,13 @@ def main(argv=None):
             file=sys.stderr
         )
         return EXIT_ERROR
+    
+    try:
+        source_timezone = parse_utc_offset(args.utc_offset)
+
+    except ValueError as error:
+        print("Error:", error, file=sys.stderr)
+        return EXIT_ERROR
 
     try:
         logs = read_log(log_file)
@@ -94,7 +107,10 @@ def main(argv=None):
     invalid_count = 0
 
     for line in logs:
-        event = parse_log(line, year=args.year)
+        event = parse_log(
+            line, 
+            year=args.year,
+            source_timezone=source_timezone)
 
         if event is not None:
             events.append(event)

@@ -124,6 +124,32 @@ class TestMain(unittest.TestCase):
         self.assertEqual(self.run_main(), 0)
         self.mock_report.assert_called_once()
 
+    def test_invalid_utc_offset(self):
+        self.assertEqual(
+            self.run_main("--utc-offset", "+25:00"),
+            2
+        )
+
+        self.mock_read.assert_not_called()
+
+    def test_custom_utc_offset(self):
+        self.mock_read.return_value = [
+            f"2026-12-16 10:00:{i:02d} Failed password "
+            "for admin from 192.0.2.10"
+            for i in range(5)
+        ]
+
+        self.assertEqual(
+            self.run_main("--utc-offset=-08:00"),
+            1
+        )
+
+        report = self.mock_report.call_args.args[0]
+
+        self.assertEqual(
+            report["alerts"][0]["timestamp"],
+            "2026-12-16 18:00:04"
+        )
 
 if __name__ == "__main__":
     unittest.main()

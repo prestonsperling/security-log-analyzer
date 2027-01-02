@@ -19,8 +19,8 @@ def detect_suspicious_activity(events, threshold=5, window=5):
         ip_key = (hostname, ip)
         account_key = (hostname, username)
         
-        timestamp = datetime.strptime(
-            event["timestamp"], "%Y-%m-%d %H:%M:%S"
+        timestamp = datetime.fromisoformat(
+            event["timestamp"]
         )
 
         window_start = timestamp - timedelta(minutes=window)
@@ -63,7 +63,7 @@ def detect_suspicious_activity(events, threshold=5, window=5):
                     "hostname": hostname,
                     "timestamp": event["timestamp"],
                     "details": (
-                        f"{threshold} failed logins  "
+                        f"{threshold} failed logins "
                         f"within {window} minutes"
                     )
                 })
