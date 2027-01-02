@@ -152,6 +152,7 @@ def detect_suspicious_activity(
                     "severity": "HIGH",
                     "type": "Multiple IPs Targeting Account",
                     "ip_address": ip,
+                    "source_ips": sorted(source_ips),
                     "hostname": hostname,
                     "username": username,
                     "timestamp": event["timestamp"],

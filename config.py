@@ -4,6 +4,7 @@ import json
 DEFAULT_SETTINGS = {
     "threshold": 5,
     "window": 5,
+    "correlation_window": 5,
     "spray_user_threshold": 5,
     "account_failure_threshold": 5,
     "account_ip_threshold": 3,

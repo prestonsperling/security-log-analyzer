@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 from config import resolve_settings
+from correlation import deduplicate_alerts, correlate_alerts
 
 
 def generate_report(
@@ -27,6 +28,13 @@ def generate_report(
     effective_settings["window_minutes"] = (
         effective_settings.pop("window")
     )
+
+    unique_alerts = deduplicate_alerts(alerts)
+
+    incidents = correlate_alerts(
+        unique_alerts,
+        window=effective_settings["correlation_window"]
+    )
     
     report = {
         "generated_at": datetime.now(
@@ -43,6 +51,11 @@ def generate_report(
         "ip_statistics": results["ip_stats"],
         "total_alerts": len(alerts),
         "alerts": alerts,
+        "total_unique_alerts": len(unique_alerts),
+        "duplicate_alert_count": len(alerts) - len(unique_alerts),
+        "unique_alerts": unique_alerts,
+        "total_incidents": len(incidents),
+        "incidents": incidents,
         "detection_settings": effective_settings   
     }
 

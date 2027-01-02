@@ -138,6 +138,14 @@ def main(argv=None):
             events,
             settings=settings
         )
+
+        report = generate_report(
+            results,
+            alerts,
+            source_file=log_file,
+            settings=settings
+        )
+
     except (ValueError, OverflowError) as error:
         print(
             "Error analysing events:", error,
@@ -168,7 +176,7 @@ def main(argv=None):
     if not alerts:
         print("No suspicious activity detected.")
 
-    for alert in alerts:
+    for alert in report["unique_alerts"]:
         print(f"[{alert['severity']}] {alert['type']}")
         print("IP Address:", alert["ip_address"])
 
@@ -182,20 +190,65 @@ def main(argv=None):
         print("Details:", alert["details"])
         print()
 
-    report = generate_report(
-        results,
-        alerts,
-        source_file=log_file,
-        settings=settings
+    print("\nINCIDENT SUMMARY")
+    print("-------------------------------")
+
+    print("Original alerts:", report["total_alerts"])
+
+    print(
+        "Unique alerts:",
+        report["total_unique_alerts"]
     )
+
+    print(
+        "Duplicate alerts:",
+        report["duplicate_alert_count"]
+    )
+
+    print(
+        "Total incidents:",
+        report["total_incidents"]
+    )
+
+    for incident in report["incidents"]:
+        print(
+            f"\n[{incident['severity']}] "
+            f"{incident['incident_id']}"
+        )
+
+        print(
+            "Hostname:",
+            incident["hostname"] or "Unknown"
+        )
+
+        print(
+            "IP Addresses:",
+            ", ".join(incident["ip_addresses"])
+        )
+
+        if incident["usernames"]:
+            print(
+                "Usernames:",
+                ", ".join(incident["usernames"])
+            )
+
+        print("First seen:", incident["first_seen"])
+        print("Last seen:", incident["last_seen"])
+        print("Alert count:", incident["alert_count"])
+
+        print(
+            "Alert types:",
+            ", ".join(incident["alert_types"])
+        )
 
     try:
         save_report(report)
+        
     except (OSError, TypeError, ValueError) as error:
         print(
             "Error saving report:", error,
             file=sys.stderr
-            )
+        )
         return EXIT_ERROR
     
     if alerts:
