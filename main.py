@@ -5,6 +5,7 @@ from log_parser import parse_log, parse_utc_offset
 from analyzer import analyze_logs
 from detector import detect_suspicious_activity
 from reporter import generate_report, save_report
+from config import load_config, resolve_settings
 
 EXIT_SUCCESS = 0
 EXIT_ALERTS = 1
@@ -29,14 +30,14 @@ def parse_arguments(argv=None):
     parser.add_argument(
         "--threshold",
         type=int,
-        default=5,
+        default=None,
         help="Failed login attempts needed to trigger an alert"
     )
 
     parser.add_argument(
         "--window",
         type=int,
-        default=5,
+        default=None,
         help="Detection time window in minutes"
     )
 
@@ -53,6 +54,12 @@ def parse_arguments(argv=None):
         help="UTC offset for log without a time zone"   
     )
 
+    parser.add_argument(
+        "--config",
+        default=None,
+        help="Path to JSON detection configuration file"
+    )
+
     return parser.parse_args(argv)
 
 
@@ -63,21 +70,21 @@ def main(argv=None):
         return error.code
 
     log_file = args.file
-    threshold = args.threshold
-    window = args.window
-
-    if threshold < 1:
-        print(
-            "Error: Threshold must be at least 1.",
-            file=sys.stderr
-            )
-        return EXIT_ERROR
     
-    if window < 1:
+    try:
+        settings = load_config(args.config)
+
+        settings = resolve_settings(
+            settings,
+            threshold=args.threshold,
+            window=args.window
+        )
+
+    except (OSError, ValueError) as error:
         print(
-            "Error: Time window must be at least 1 minute.",
+            "Configuration error:", error,
             file=sys.stderr
-            )
+        )
         return EXIT_ERROR
     
     if not 1000 <= args.year <= 9999:
@@ -129,8 +136,7 @@ def main(argv=None):
     try:
         alerts = detect_suspicious_activity(
             events,
-            threshold=threshold,
-            window=window
+            settings=settings
         )
     except (ValueError, OverflowError) as error:
         print(
@@ -179,9 +185,8 @@ def main(argv=None):
     report = generate_report(
         results,
         alerts,
-        threshold=threshold,
-        window=window,
         source_file=log_file,
+        settings=settings
     )
 
     try:

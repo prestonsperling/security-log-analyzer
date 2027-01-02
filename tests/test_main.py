@@ -1,8 +1,11 @@
 import unittest
 import io
+import json
+import tempfile
 
 from contextlib import redirect_stdout, redirect_stderr
 from unittest.mock import patch
+from pathlib import Path
 
 from main import main
 
@@ -157,6 +160,87 @@ class TestMain(unittest.TestCase):
         )
 
         self.assertEqual(self.run_main(), 2)
+
+    def test_custom_config_file(self):
+        self.mock_read.return_value = [
+            "2026-12-16 10:00:00 Failed password "
+            "for admin from 192.0.2.10"
+        ]
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config.json"
+
+            path.write_text(
+                json.dumps({"threshold": 1}),
+                encoding="utf-8"
+            )
+
+            self.assertEqual(
+                self.run_main("--config", str(path)),
+                1
+            )
+
+        report = self.mock_report.call_args.args[0]
+
+        self.assertEqual(
+            report["detection_settings"]["threshold"],
+            1
+        )
+
+
+    def test_cli_overrides_config(self):
+        self.mock_read.return_value = [
+            "2026-12-16 10:00:00 Failed password "
+            "for admin from 192.0.2.10"
+        ]
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config.json"
+
+            path.write_text(
+                json.dumps({"threshold": 1}),
+                encoding="utf-8"
+            )
+
+            self.assertEqual(
+                self.run_main(
+                    "--config", str(path),
+                    "--threshold", "2",
+                    "--window", "10"
+                ),
+                0
+            )
+
+        report = self.mock_report.call_args.args[0]
+
+        self.assertEqual(
+            report["detection_settings"]["threshold"],
+            2
+        )
+
+        self.assertEqual(
+            report["detection_settings"]["window_minutes"],
+            10
+        )
+
+
+    def test_invalid_config(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config.json"
+
+            path.write_text(
+                json.dumps({"threshold": -5}),
+                encoding="utf-8"
+            )
+
+            self.assertEqual(
+                self.run_main("--config", str(path)),
+                2
+            )
+
+        self.mock_read.assert_not_called()
+        self.mock_report.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

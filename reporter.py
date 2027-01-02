@@ -5,9 +5,29 @@ import stat
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
+from config import resolve_settings
 
 
-def generate_report(results, alerts, threshold=5, window=5, source_file=None):
+def generate_report(
+        results, 
+        alerts, 
+        threshold=None, 
+        window=None, 
+        source_file=None,
+        *, 
+        settings=None
+    ):
+
+    effective_settings = resolve_settings(
+        settings,
+        threshold=threshold,
+        window=window
+    )
+
+    effective_settings["window_minutes"] = (
+        effective_settings.pop("window")
+    )
+    
     report = {
         "generated_at": datetime.now(
             timezone.utc
@@ -23,10 +43,7 @@ def generate_report(results, alerts, threshold=5, window=5, source_file=None):
         "ip_statistics": results["ip_stats"],
         "total_alerts": len(alerts),
         "alerts": alerts,
-        "detection_settings": {
-            "threshold": threshold,
-            "window_minutes": window,
-        },
+        "detection_settings": effective_settings   
     }
 
     return report

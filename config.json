@@ -1,0 +1,12 @@
+{
+    "threshold": 5,
+    "window": 5,
+    "spray_user_threshold": 5,
+    "account_failure_threshold": 5,
+    "account_ip_threshold": 3,
+    "success_failure_threshold": 3,
+    "brute_force_enabled": true,
+    "password_spraying_enabled": true,
+    "account_attack_enabled": true,
+    "success_after_failures_enabled": true
+}

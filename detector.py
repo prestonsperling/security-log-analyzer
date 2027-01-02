@@ -1,9 +1,34 @@
 from datetime import datetime, timedelta
+from config import resolve_settings
 
 
-def detect_suspicious_activity(events, threshold=5, window=5):
+def detect_suspicious_activity(
+    events, threshold=None, window=None, *, settings=None
+):
+    settings = resolve_settings(
+        settings,
+        threshold=threshold,
+        window=window
+    )
+
+    threshold = settings["threshold"]
+    window = settings["window"]
+
+    spray_user_threshold = settings["spray_user_threshold"]
+
+    account_failure_threshold = settings[
+        "account_failure_threshold"
+    ]
+
+    account_ip_threshold = settings[
+        "account_ip_threshold"
+    ]
+
+    success_failure_threshold = settings[
+        "success_failure_threshold"
+    ]
+
     alerts = []
-   
     failed_logins = {}
     account_failures = {}
 
@@ -55,7 +80,10 @@ def detect_suspicious_activity(events, threshold=5, window=5):
             ip_attempts = failed_logins[ip_key]
             user_attempts = account_failures[account_key]
 
-            if len(failed_logins[ip_key]) == threshold:
+            if (
+                settings["brute_force_enabled"]
+                and len(failed_logins[ip_key]) == threshold
+            ):
                 alerts.append({
                     "severity": "HIGH",
                     "type": "Potential Brute-Force Attack",
@@ -76,7 +104,12 @@ def detect_suspicious_activity(events, threshold=5, window=5):
                 item["username"] for item in ip_attempts[:-1]
             }
 
-            if len(previous_usernames) < 5 <= len(usernames):
+            if (
+                settings["password_spraying_enabled"]
+                and len(previous_usernames)
+                < spray_user_threshold
+                <= len(usernames)
+            ):
                 alerts.append({
                     "severity": "HIGH",
                     "type": "Possible Password Spraying",
@@ -84,7 +117,7 @@ def detect_suspicious_activity(events, threshold=5, window=5):
                     "hostname": hostname,
                     "timestamp": event["timestamp"],
                     "details": (
-                        f"Failed logins for 5 different "
+                        f"Failed logins for {spray_user_threshold} different "
                         f"usernames within {window} minutes"
                     )
                 })
@@ -97,14 +130,24 @@ def detect_suspicious_activity(events, threshold=5, window=5):
                 item["ip"] for item in user_attempts[:-1]
             }
 
-            reached_five_failures = len(user_attempts) == 5
-            reached_three_ips = (
-                len(previous_ips) < 3 and len (source_ips) >= 3
+            reached_failure_threshold = (
+                len(user_attempts) == account_failure_threshold
             )
 
-            if len(user_attempts) >= 5 and (
-                reached_five_failures or reached_three_ips
-            ) and len(source_ips) >= 3:
+            reached_ip_threshold = (
+                len(previous_ips) < account_ip_threshold
+                and len(source_ips) >= account_ip_threshold
+            )
+
+            if (
+                settings["account_attack_enabled"]
+                and len(user_attempts) >= account_failure_threshold
+                and len(source_ips) >= account_ip_threshold
+                and (
+                    reached_failure_threshold
+                    or reached_ip_threshold
+                )
+            ): 
                 alerts.append({
                     "severity": "HIGH",
                     "type": "Multiple IPs Targeting Account",
@@ -125,7 +168,10 @@ def detect_suspicious_activity(events, threshold=5, window=5):
                 if item["username"] == username
             ]
 
-            if len(matching_failures) >= 3:
+            if (
+                settings["success_after_failures_enabled"]
+                and len(matching_failures) >= success_failure_threshold
+            ):
                 alerts.append({
                     "severity": "MEDIUM",
                     "type": "Successful Login After Failures",
