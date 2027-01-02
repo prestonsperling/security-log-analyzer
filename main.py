@@ -186,7 +186,7 @@ def main(argv=None):
 
     try:
         save_report(report)
-    except OSError as error:
+    except (OSError, TypeError, ValueError) as error:
         print(
             "Error saving report:", error,
             file=sys.stderr

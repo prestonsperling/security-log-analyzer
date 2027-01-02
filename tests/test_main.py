@@ -151,5 +151,12 @@ class TestMain(unittest.TestCase):
             "2026-12-16 18:00:04"
         )
 
+    def test_report_serialization_failure(self):
+        self.mock_report.side_effect = TypeError(
+            "Report is not JSON serializable"
+        )
+
+        self.assertEqual(self.run_main(), 2)
+
 if __name__ == "__main__":
     unittest.main()

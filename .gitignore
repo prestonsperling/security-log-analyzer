@@ -19,7 +19,7 @@ venv/
 .env.*
 
 # Generated reports
-reports/*.json
+reports/
 
 # Local logs
 *.log

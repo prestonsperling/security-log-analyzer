@@ -1,13 +1,20 @@
 import json
 import os
-from datetime import datetime
+import stat
+
+from datetime import datetime, timezone
+from pathlib import Path
+from uuid import uuid4
 
 
 def generate_report(results, alerts, threshold=5, window=5, source_file=None):
     report = {
-        "generated_at": datetime.now().strftime(
-            "%Y-%m-%d %H:%M:%S"
-        ),
+        "generated_at": datetime.now(
+            timezone.utc
+        ).isoformat(timespec="seconds"),
+
+        "event_timestamp_timezone": "UTC",
+        "schema_version": 1,
         "source_file": source_file,
         "total_login_attempts": results["total"],
         "successful_logins": results["successful"],
@@ -24,12 +31,99 @@ def generate_report(results, alerts, threshold=5, window=5, source_file=None):
 
     return report
 
-def save_report(report):
-    os.makedirs("reports", exist_ok=True)
+def open_report_directory(directory):
+    try:
+        os.mkdir(directory, mode=0o700)
 
-    file_path = "reports/security_report.json"
+    except FileExistsError:
+        pass
 
-    with open(file_path, "w") as file:
-        json.dump(report, file, indent=4)
+    directory_fd = os.open(
+        directory,
+        os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    )
+
+    try:
+        metadata = os.fstat(directory_fd)
+
+        if metadata.st_uid != os.geteuid():
+            raise PermissionError(
+                "Report directory must be owned "
+                "by the current user."
+            )
+
+        permissions = stat.S_IMODE(metadata.st_mode)
+
+        if permissions & 0o077:
+            raise PermissionError(
+                "Report directory must not allow "
+                "group or other access."
+            )
+
+    except BaseException:
+        os.close(directory_fd)
+        raise
+
+    return directory_fd
+
+def save_report(report, directory="reports"):
+    directory = Path(directory)
+
+    timestamp = datetime.now(timezone.utc).strftime(
+        "%Y%m%dT%H%M%SZ"
+    )
+
+    report_id = uuid4().hex
+
+    filename = f"security_report_{timestamp}_{report_id}.json"
+    temporary_name = f".{filename}.tmp"
+
+    directory_fd = open_report_directory(directory)
+
+    try:
+        fd = os.open(
+            temporary_name,
+            os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+            0o600,
+            dir_fd=directory_fd
+        )
+
+        try:
+            with os.fdopen(
+                fd, "w", encoding="utf-8"
+            ) as file:
+                os.fchmod(file.fileno(), 0o600)
+
+                json.dump(
+                    report,
+                    file,
+                    indent=4,
+                    allow_nan=False
+                )
+
+                file.write("\n")
+                file.flush()
+                os.fsync(file.fileno())
+
+            os.link(
+                temporary_name,
+                filename,
+                src_dir_fd=directory_fd,
+                dst_dir_fd=directory_fd,
+                follow_symlinks=False
+            )
+
+        finally:
+            os.unlink(
+                temporary_name,
+                dir_fd=directory_fd
+            )
+
+    finally:
+        os.close(directory_fd)
+
+    file_path = directory / filename
 
     print(f"\nReport saved to {file_path}")
+
+    return file_path
