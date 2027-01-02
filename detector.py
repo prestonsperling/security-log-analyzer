@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta
 from config import resolve_settings
+from ingestion import get_scope, get_source_files
 
 
 def detect_suspicious_activity(
@@ -40,9 +41,12 @@ def detect_suspicious_activity(
         status = event["status"]
 
         hostname = event.get("hostname")
+        source_file = event.get("source_file")
 
-        ip_key = (hostname, ip)
-        account_key = (hostname, username)
+        scope = get_scope(hostname, source_file)
+
+        ip_key = (scope, ip)
+        account_key = (scope, username)
         
         timestamp = datetime.fromisoformat(
             event["timestamp"]
@@ -69,12 +73,14 @@ def detect_suspicious_activity(
         if status == "Failed":
             failed_logins[ip_key].append({
                 "time": timestamp,
-                "username": username
+                "username": username,
+                "source_file": source_file
             })
 
             account_failures[account_key].append({
                 "time": timestamp,
-                "ip": ip
+                "ip": ip,
+                "source_file": source_file
             })
 
             ip_attempts = failed_logins[ip_key]
@@ -89,11 +95,16 @@ def detect_suspicious_activity(
                     "type": "Potential Brute-Force Attack",
                     "ip_address": ip,
                     "hostname": hostname,
+                    "source_file": source_file,
+                    "source_line": event.get("source_line"),
+                    "source_files": get_source_files(
+                        ip_attempts, source_file
+                    ),
                     "timestamp": event["timestamp"],
                     "details": (
                         f"{threshold} failed logins "
                         f"within {window} minutes"
-                    )
+                    )    
                 })
 
             usernames = {
@@ -115,6 +126,8 @@ def detect_suspicious_activity(
                     "type": "Possible Password Spraying",
                     "ip_address": ip,
                     "hostname": hostname,
+                    "source_file": source_file,
+                    "source_line": event.get("source_line"),
                     "timestamp": event["timestamp"],
                     "details": (
                         f"Failed logins for {spray_user_threshold} different "
@@ -155,6 +168,11 @@ def detect_suspicious_activity(
                     "source_ips": sorted(source_ips),
                     "hostname": hostname,
                     "username": username,
+                    "source_file": source_file,
+                    "source_line": event.get("source_line"),
+                    "source_files": get_source_files(
+                        user_attempts, source_file
+                    ),
                     "timestamp": event["timestamp"],
                     "details": (
                         f"Account {username} received "
@@ -178,6 +196,11 @@ def detect_suspicious_activity(
                     "type": "Successful Login After Failures",
                     "ip_address": ip,
                     "hostname": hostname,
+                    "source_file": source_file,
+                    "source_line": event.get("source_line"),
+                    "source_files": get_source_files(
+                        matching_failures, source_file
+                    ),
                     "username": username,
                     "timestamp": event["timestamp"],
                     "details": (

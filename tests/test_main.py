@@ -241,6 +241,69 @@ class TestMain(unittest.TestCase):
         self.mock_read.assert_not_called()
         self.mock_report.assert_not_called()
 
+    def test_multiple_files(self):
+        self.mock_read.side_effect = [
+            [
+                f"Dec 16 10:00:{i:02d} server1 "
+                "sshd[1234]: Failed password for admin "
+                "from 192.0.2.10 port 54321 ssh2"
+                for i in range(3)
+            ],
+            [
+                f"Dec 16 10:00:{i:02d} server1 "
+                "sshd[1234]: Failed password for admin "
+                "from 192.0.2.10 port 54321 ssh2"
+                for i in range(3, 5)
+            ]
+        ]
+
+        self.assertEqual(
+            self.run_main(
+                "--file", "first.log",
+                "--file", "second.log"
+            ),
+            1
+        )
+
+        report = self.mock_report.call_args.args[0]
+
+        self.assertEqual(
+            report["source_files"],
+            ["first.log", "second.log"]
+        )
+
+        self.assertEqual(
+            report["total_login_attempts"], 5
+        )
+
+
+    def test_missing_second_file(self):
+        self.mock_read.side_effect = [
+            self.log,
+            FileNotFoundError("Second file not found")
+        ]
+
+        self.assertEqual(
+            self.run_main(
+                "--file", "first.log",
+                "--file", "missing.log"
+            ),
+            2
+        )
+
+        self.mock_report.assert_not_called()
+
+
+    def test_duplicate_log_argument(self):
+        self.assertEqual(
+            self.run_main(
+                "--file", "first.log",
+                "--file", "first.log"
+            ),
+            2
+        )
+
+        self.mock_report.assert_not_called()
 
 if __name__ == "__main__":
     unittest.main()

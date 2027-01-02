@@ -1,11 +1,12 @@
 import sys
 import argparse
 
-from log_parser import parse_log, parse_utc_offset
+from log_parser import parse_utc_offset
 from analyzer import analyze_logs
 from detector import detect_suspicious_activity
 from reporter import generate_report, save_report
 from config import load_config, resolve_settings
+from ingestion import collect_events
 
 EXIT_SUCCESS = 0
 EXIT_ALERTS = 1
@@ -23,8 +24,9 @@ def parse_arguments(argv=None):
 
     parser.add_argument(
         "--file",
-        default="sample_logs/auth.log",
-        help="Path to the authentication log file"
+        action="append",
+        default=None,
+        help="Path to a log file; repeat for multiple files"
     )
 
     parser.add_argument(
@@ -69,7 +71,7 @@ def main(argv=None):
     except SystemExit as error:
         return error.code
 
-    log_file = args.file
+    log_files = args.file or ["sample_logs/auth.log"]
     
     try:
         settings = load_config(args.config)
@@ -102,27 +104,24 @@ def main(argv=None):
         return EXIT_ERROR
 
     try:
-        logs = read_log(log_file)
-    except (OSError, UnicodeError) as error:
-        print(
-            "Error reading log file:", error,
-            file=sys.stderr
-            )
-        return EXIT_ERROR
-
-    events = []
-    invalid_count = 0
-
-    for line in logs:
-        event = parse_log(
-            line, 
+        events, source_statistics = collect_events(
+            log_files,
             year=args.year,
-            source_timezone=source_timezone)
+            source_timezone=source_timezone,
+            reader=read_log
+        )
 
-        if event is not None:
-            events.append(event)
-        else:
-            invalid_count += 1
+    except (OSError, ValueError, RuntimeError) as error:
+        print(
+            "Error ingesting logs:", error,
+            file=sys.stderr
+        )
+        return EXIT_ERROR
+    
+    invalid_count = sum(
+        stats["skipped_entries"]
+        for stats in source_statistics.values()
+    )
 
     if not events:
         print(
@@ -142,7 +141,8 @@ def main(argv=None):
         report = generate_report(
             results,
             alerts,
-            source_file=log_file,
+            source_files=log_files,
+            source_statistics=source_statistics,
             settings=settings
         )
 
@@ -160,6 +160,17 @@ def main(argv=None):
     print("Failed logins:", results["failed"])
     print(f"Failure rate: {results['failure_rate']:.1f}%")
     print("Skipped log entries:", invalid_count)
+
+    print("\nLOG SOURCE SUMMARY")
+    print("-------------------------------")
+
+    print("Files analyzed:", len(log_files))
+
+    for file_path, stats in source_statistics.items():
+        print("\nSource:", file_path)
+        print("  Total lines:", stats["total_lines"])
+        print("  Valid entries:", stats["valid_entries"])
+        print("  Skipped entries:", stats["skipped_entries"])
 
     print("\nLOGIN ATTEMPTS BY IP")
     print("-------------------------------")
@@ -186,6 +197,18 @@ def main(argv=None):
         if "username" in alert:
             print("Username:", alert["username"])
         
+        if alert.get("source_file"):
+            print("Source:", alert["source_file"])
+
+        if alert.get("source_line") is not None:
+            print("Source line:", alert["source_line"])
+
+        if alert.get("source_files"):
+            print(
+                "Evidence files:",
+                ", ".join(alert["source_files"])
+            )
+
         print("Timestamp:", alert["timestamp"])
         print("Details:", alert["details"])
         print()
@@ -230,6 +253,12 @@ def main(argv=None):
             print(
                 "Usernames:",
                 ", ".join(incident["usernames"])
+            )
+
+        if incident.get("source_files"):
+            print(
+                "Source files:",
+                ", ".join(incident["source_files"])
             )
 
         print("First seen:", incident["first_seen"])

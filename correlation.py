@@ -1,6 +1,7 @@
 import json
 
 from datetime import datetime, timedelta
+from ingestion import get_scope
 
 
 SEVERITY_LEVELS = {
@@ -69,13 +70,23 @@ def correlate_alerts(alerts, window=5):
         )
 
         hostname = alert.get("hostname")
+
+        scope = get_scope(
+            hostname, alert.get("source_file")
+        )
+
+        sources = set(alert.get("source_files", []))
+
+        if alert.get("source_file"):
+            sources.add(alert["source_file"])
+
         addresses = get_alert_ips(alert)
         usernames = get_alert_usernames(alert)
 
         matching_groups = []
 
         for group in groups:
-            same_host = group["hostname"] == hostname
+            same_host = group["scope"] == scope
 
             within_window = (
                 timestamp - group["last_seen"]
@@ -96,6 +107,8 @@ def correlate_alerts(alerts, window=5):
 
         new_group = {
             "hostname": hostname,
+            "scope": scope,
+            "source_files": sources,
             "first_seen": timestamp,
             "last_seen": timestamp,
             "ip_addresses": addresses,
@@ -119,6 +132,10 @@ def correlate_alerts(alerts, window=5):
 
             new_group["alerts"].extend(
                 group["alerts"]
+            )
+
+            new_group["source_files"].update(
+                group["source_files"]
             )
 
             groups.remove(group)
@@ -160,7 +177,8 @@ def correlate_alerts(alerts, window=5):
             "alert_types": sorted({
                 alert["type"] for alert in member_alerts
             }),
-            "alerts": member_alerts
+            "alerts": member_alerts,
+            "source_files": sorted(group["source_files"])
         }
 
         incidents.append(incident)

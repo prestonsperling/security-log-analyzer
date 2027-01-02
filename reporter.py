@@ -16,8 +16,21 @@ def generate_report(
         window=None, 
         source_file=None,
         *, 
-        settings=None
+        settings=None,
+        source_files=None,
+        source_statistics=None
     ):
+
+    if source_files is None:
+        source_files = (
+            [source_file] if source_file is not None else []
+        )
+    else:
+        source_files = list(source_files)
+
+    source_file = (
+        source_files[0] if len(source_files) == 1 else None
+    )
 
     effective_settings = resolve_settings(
         settings,
@@ -44,6 +57,8 @@ def generate_report(
         "event_timestamp_timezone": "UTC",
         "schema_version": 1,
         "source_file": source_file,
+        "source_files": source_files,
+        "source_statistics": source_statistics,
         "total_login_attempts": results["total"],
         "successful_logins": results["successful"],
         "failed_logins": results["failed"],
