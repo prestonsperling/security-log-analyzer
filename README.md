@@ -67,6 +67,17 @@ python3 main.py --help
 
 The `--threshold` option controls the general brute-force rule. Other detection rules currently use fixed thresholds; all share the configured time window.
 
+### Exit codes
+
+| Code | Description |
+| --- | --- |
+| 0 | Analysis completed without alerts |
+| 1 | Analysis completed with security alerts |
+| 2 | Invalid arguments or operational error |
+
+Logs without valid authentication entries return an error.
+A failed run may leave a previous JSON report in place.
+
 ## Try the detection scenarios
 
 The `sample_logs/` directory contains synthetic examples using documentation-reserved IP addresses.

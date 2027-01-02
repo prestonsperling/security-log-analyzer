@@ -1,0 +1,129 @@
+import unittest
+import io
+
+from contextlib import redirect_stdout, redirect_stderr
+from unittest.mock import patch
+
+from main import main
+
+
+class TestMain(unittest.TestCase):
+
+    def setUp(self):
+        self.log = [
+            "2026-12-16 10:00:00 Accepted password "
+            "for admin from 192.0.2.10"
+        ]
+
+        read_patcher = patch(
+            "main.read_log",
+            return_value=self.log
+        )
+
+        report_patcher = patch("main.save_report")
+
+        self.mock_read = read_patcher.start()
+        self.mock_report = report_patcher.start()
+
+        self.addCleanup(read_patcher.stop)
+        self.addCleanup(report_patcher.stop)
+
+    def run_main(self, *args):
+        with redirect_stdout(io.StringIO()):
+            with redirect_stderr(io.StringIO()):
+                return main(list(args))
+
+    def test_no_alerts(self):
+        self.assertEqual(self.run_main(), 0)
+        self.mock_report.assert_called_once()
+
+    def test_alerts_detected(self):
+        self.mock_read.return_value = [
+            f"2026-12-16 10:00:{i:02d} Failed password "
+            "for admin from 192.0.2.10"
+            for i in range(5)
+        ]
+
+        self.assertEqual(self.run_main(), 1)
+        self.mock_report.assert_called_once()
+
+    def test_invalid_threshold(self):
+        self.assertEqual(
+            self.run_main("--threshold", "0"), 2
+        )
+        self.mock_read.assert_not_called()
+
+    def test_invalid_window(self):
+        self.assertEqual(
+            self.run_main("--window", "0"), 2
+        )
+        self.mock_read.assert_not_called()
+
+    def test_invalid_year(self):
+        self.assertEqual(
+            self.run_main("--year", "10000"), 2
+        )
+        self.mock_read.assert_not_called()
+
+    def test_unknown_argument(self):
+        self.assertEqual(
+            self.run_main("--unknown"), 2
+        )
+
+    def test_help_argument(self):
+        self.assertEqual(
+            self.run_main("--help"), 0
+        )
+        self.mock_read.assert_not_called()
+
+    def test_missing_file(self):
+        self.mock_read.side_effect = FileNotFoundError(
+            "Log file not found"
+        )
+
+        self.assertEqual(self.run_main(), 2)
+        self.mock_report.assert_not_called()
+
+    def test_invalid_encoding(self):
+        self.mock_read.side_effect = UnicodeDecodeError(
+            "utf-8", b"\xff", 0, 1, "Invalid encoding"
+        )
+
+        self.assertEqual(self.run_main(), 2)
+        self.mock_report.assert_not_called()
+
+    def test_no_valid_entries(self):
+        self.mock_read.return_value = [
+            "Invalid log entry"
+        ]
+
+        self.assertEqual(self.run_main(), 2)
+        self.mock_report.assert_not_called()
+
+    def test_report_save_failure(self):
+        self.mock_report.side_effect = OSError(
+            "Unable to save report"
+        )
+
+        self.assertEqual(self.run_main(), 2)
+
+    def test_oversized_window(self):
+        self.assertEqual(
+            self.run_main(
+                "--window", "999999999999999999"
+            ),
+            2
+        )
+        self.mock_report.assert_not_called()
+
+    def test_partially_invalid_log(self):
+        self.mock_read.return_value = self.log + [
+            "Invalid log entry"
+        ]
+
+        self.assertEqual(self.run_main(), 0)
+        self.mock_report.assert_called_once()
+
+
+if __name__ == "__main__":
+    unittest.main()

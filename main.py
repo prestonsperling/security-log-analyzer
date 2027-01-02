@@ -6,12 +6,16 @@ from analyzer import analyze_logs
 from detector import detect_suspicious_activity
 from reporter import generate_report, save_report
 
+EXIT_SUCCESS = 0
+EXIT_ALERTS = 1
+EXIT_ERROR = 2
+
 def read_log(file_path):
-    with open(file_path, "r") as file:
+    with open(file_path, "r", encoding="utf-8") as file:
         return file.readlines()
 
 
-def parse_arguments():
+def parse_arguments(argv=None):
     parser = argparse.ArgumentParser(
         description="Analyze authentication logs for suspicious activity"
     )
@@ -43,29 +47,48 @@ def parse_arguments():
         help="Year to use for SSH logs without a year"
     )
 
-    return parser.parse_args()
+    return parser.parse_args(argv)
 
 
-def main():
-    args = parse_arguments()
+def main(argv=None):
+    try:
+        args = parse_arguments(argv)
+    except SystemExit as error:
+        return error.code
 
     log_file = args.file
     threshold = args.threshold
     window = args.window
 
     if threshold < 1:
-        print("Error: Threshold must be at least 1.")
-        return
+        print(
+            "Error: Threshold must be at least 1.",
+            file=sys.stderr
+            )
+        return EXIT_ERROR
     
     if window < 1:
-        print("Error: Time window must be at least 1 minute.")
-        return
+        print(
+            "Error: Time window must be at least 1 minute.",
+            file=sys.stderr
+            )
+        return EXIT_ERROR
+    
+    if not 1000 <= args.year <= 9999:
+        print(
+            "Error: Year must be between 1000 and 9999.",
+            file=sys.stderr
+        )
+        return EXIT_ERROR
 
     try:
         logs = read_log(log_file)
-    except OSError as error:
-        print("Error reading log file:", error)
-        sys.exit(1)
+    except (OSError, UnicodeError) as error:
+        print(
+            "Error reading log file:", error,
+            file=sys.stderr
+            )
+        return EXIT_ERROR
 
     events = []
     invalid_count = 0
@@ -78,12 +101,27 @@ def main():
         else:
             invalid_count += 1
 
+    if not events:
+        print(
+            "Error: No valid authentication entries found.",
+            file=sys.stderr
+        )
+        return EXIT_ERROR
+    
     results = analyze_logs(events)
-    alerts = detect_suspicious_activity(
-        events,
-        threshold=threshold,
-        window=window
-    )
+    
+    try:
+        alerts = detect_suspicious_activity(
+            events,
+            threshold=threshold,
+            window=window
+        )
+    except (ValueError, OverflowError) as error:
+        print(
+            "Error analysing events:", error,
+            file=sys.stderr
+        )
+        return EXIT_ERROR
 
     print("SECURITY LOG ANALYSIS")
     print("-------------------------------")
@@ -133,9 +171,17 @@ def main():
     try:
         save_report(report)
     except OSError as error:
-        print("Error saving report:", error)
-        sys.exit(1)
+        print(
+            "Error saving report:", error,
+            file=sys.stderr
+            )
+        return EXIT_ERROR
+    
+    if alerts:
+        return EXIT_ALERTS
+    
+    return EXIT_SUCCESS
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
